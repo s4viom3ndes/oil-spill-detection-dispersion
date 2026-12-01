@@ -1,0 +1,5 @@
+classe,mask_P,mask_R,mask_mAP50,mask_mAP50_95,box_mAP50
+oil_spill,0.243,0.2062,0.1562,0.0444,0.1522
+sediment_laden_water,1.0,0.0,0.0172,0.0035,0.0142
+waves_wakes,0.2196,0.0422,0.0438,0.0136,0.0487
+media,0.4875,0.0828,0.0724,0.0205,0.0717

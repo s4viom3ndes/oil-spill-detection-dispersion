@@ -1,0 +1,19 @@
+# Dados (datasets grandes, baixar separadamente)
+dados/
+
+# Pesos de modelos e downloads parciais
+*.pt
+*.pth
+*.part
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# Editor / SO
+.vscode/
+.DS_Store
+Thumbs.db
