@@ -1,0 +1,4 @@
+data_t,data_t1,dt_dias,deslocamento_obs_km,azimute_obs_graus,vel_aparente_ms,taxa_area_ha_dia,K_dispersao_m2s,u10_medio_ms,v10_medio_ms,azimute_vento_para_graus,angulo_obs_vs_vento_graus,erro_modelo_deriva_km,erro_persistencia_km
+2021-08-23,2021-08-28,5.0,9.0,158.6,0.0208,5898.28,62.99,1.45,2.26,32.7,125.9,40.74,9.0
+2021-08-28,2021-09-02,5.0,18.11,145.0,0.0419,-2771.13,31.05,1.63,3.27,26.5,118.5,58.24,18.11
+2021-09-02,2021-09-07,5.0,7.75,329.1,0.0179,1473.0,61.09,1.47,2.85,27.2,58.1,38.01,7.75

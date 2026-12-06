@@ -17,3 +17,8 @@ venv/
 .vscode/
 .DS_Store
 Thumbs.db
+
+_temp/
+
+__pycache__/
+*.pyc
