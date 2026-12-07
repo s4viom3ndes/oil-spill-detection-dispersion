@@ -6,6 +6,9 @@ dados/
 *.pth
 *.part
 
+# Arquivos temporários locais
+_temp/
+
 # Python
 __pycache__/
 *.pyc

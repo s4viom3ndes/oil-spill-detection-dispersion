@@ -70,23 +70,35 @@ class CampoVento:
         return uv.mean(axis=0)
 
 
-def deriva(campo, lat, lon, inicio, fim, fator_vento=0.03, deflexao_graus=0.0, corrente=(0.0, 0.0), passo_s=900):
+def deriva(campo, lat, lon, inicio, fim, fator_vento=0.03, deflexao_graus=0.0, corrente=(0.0, 0.0), passo_s=900,
+           terra=None):
     """Integra (Euler, passo de 15 min) a posição de uma partícula de óleo:
 
         velocidade = corrente + fator_vento · R(deflexão) · vento10m
 
     `deflexao_graus` > 0 gira o vetor do vento no sentido horário (efeito de Coriolis no hemisfério norte).
-    Devolve um DataFrame com a trajetória (tempo, lat, lon).
+
+    `terra`: função opcional (lat, lon) -> True se o ponto está em terra (ex.: `oleo.deriva.MascaraTerra`).
+    Com ela, a partícula **encalha**: se o próximo passo a levaria para terra, ela fica na última posição na água
+    e não se move mais. Sem ela (padrão), a partícula atravessa a costa como se não existisse.
+
+    Devolve um DataFrame com a trajetória (tempo, lat, lon, encalhada).
     """
     t, t_fim = pd.Timestamp(inicio), pd.Timestamp(fim)
     teta = np.radians(deflexao_graus)
-    trajetoria = [(t, lat, lon)]
+    encalhada = False
+    trajetoria = [(t, lat, lon, encalhada)]
     while t < t_fim:
         dt = min(passo_s, (t_fim - t).total_seconds())
-        u, v = campo(t, lat, lon)
-        ur = u * np.cos(teta) + v * np.sin(teta)          # rotação horária
-        vr = -u * np.sin(teta) + v * np.cos(teta)
-        lat, lon = deslocar(lat, lon, (corrente[0] + fator_vento * ur) * dt, (corrente[1] + fator_vento * vr) * dt)
+        if not encalhada:
+            u, v = campo(t, lat, lon)
+            ur = u * np.cos(teta) + v * np.sin(teta)          # rotação horária
+            vr = -u * np.sin(teta) + v * np.cos(teta)
+            lat_n, lon_n = deslocar(lat, lon, (corrente[0] + fator_vento * ur) * dt, (corrente[1] + fator_vento * vr) * dt)
+            if terra is not None and terra(lat_n, lon_n):
+                encalhada = True
+            else:
+                lat, lon = lat_n, lon_n
         t = t + pd.Timedelta(seconds=dt)
-        trajetoria.append((t, lat, lon))
-    return pd.DataFrame(trajetoria, columns=["tempo", "lat", "lon"])
+        trajetoria.append((t, lat, lon, encalhada))
+    return pd.DataFrame(trajetoria, columns=["tempo", "lat", "lon", "encalhada"])

@@ -9,7 +9,7 @@ Modelagem Computacional · Profa. Raquel Lobosco · UNIFESP
 | Savio Mendes | 163991 |
 | Paulo Felipe Crot Ramos | 169055 |
 
-Data: 01/12/2026 · Código: https://github.com/s4viom3ndes/oil-spill-detection-dispersion
+Data: 07/12/2026 · Código: https://github.com/s4viom3ndes/oil-spill-detection-dispersion
 
 ---
 
@@ -31,8 +31,11 @@ Depois aplicamos o pipeline a um **derramamento real**: o vazamento de Baniyas (
   vazamento, só 0,001% da água foi marcada como óleo;
 - o óleo junto à costa se moveu na direção do vento (diferença de ~5°);
 - já o óleo que foi para o mar aberto se deslocou ~80 km para o noroeste, a 79° do vento;
-- um modelo de deriva só com vento errou mais do que supor a mancha parada. Neste evento, a **corrente marinha**
-  dominou o transporte.
+- um modelo de deriva só com vento errou mais do que supor a mancha parada. Com a costa no modelo (o óleo encalha)
+  o erro cai para perto da persistência, mas não a supera. Neste evento, a **corrente marinha** dominou o
+  transporte;
+- os **envelopes desenhados à mão** (Paulo, seção 9.6) dão a **abrangência** da mancha junto à costa: 182 a
+  321 km², contra 5,6–5,7 km² de óleo detectado pela U-Net dentro deles. A área real de óleo fica nessa faixa.
 
 ---
 
@@ -87,7 +90,8 @@ Cada item do escopo do guia, com a situação atual:
 | **acompanhar** posição e forma em sequências | ✅ feito no evento de Baniyas, com associação entre datas | `serie_temporal_baniyas`, seção 9 |
 | **associar** a coordenadas, horários e meteorologia (ERA5) | ✅ feito (UTC, UTM/lat-lon, ERA5 interpolado) | `oleo/geo.py`, `oleo/vento.py` |
 | **comparar** a evolução com o vento | ✅ feito | seção 9 |
-| previsão de trajetória (modelo físico de deriva) | ✅ modelo só com vento, avaliado contra a persistência; ⏳ falta incluir corrente | seção 9 |
+| delimitação visual da mancha e comparação com a detecção | ✅ envelopes desenhados à mão (Paulo) em 4 passagens; 23/08 descartado | `runs/baniyas/envelopes_manuais.geojson`, seção 9.6 |
+| previsão de trajetória (modelo físico de deriva) | ✅ modelo só com vento, com e sem encalhe na costa, avaliado contra a persistência; ⏳ falta incluir corrente | seção 9 |
 | avaliar desempenho e limites em cenários diferentes | ✅ teste do MADOS + evento real com controle antes do vazamento | seções 6 e 9 |
 | super-resolução | ⬜ não aplicada (opcional, seção 8, pergunta 5) | — |
 | segmentação assistida por SAM | ⬜ não aplicada (opcional; usamos U-Net treinada) | — |
@@ -295,9 +299,12 @@ Na **classificação**, cada contagem é um crop. Na **segmentação**, é um pi
 | **deslocamento aparente** Δc | c(t+1) − c(t): vetor entre os centroides de duas passagens | m (e direção em graus) |
 | **velocidade aparente** | \|Δc\| / Δt | m/s ou km/dia |
 | **taxa de variação de área** | ΔA / Δt | ha/dia |
-| **coeficiente de dispersão efetivo K** | K ≈ Δσ² / (4·Δt), da difusão de Fick em 2D (σ² cresce linearmente no tempo) | m²/s |
+| **coeficiente de espalhamento aparente K_ap** | K_ap = Δσ² / (4·Δt). Seria a difusividade de Fick em 2D (σ² cresce linearmente no tempo) se a mancha fosse sempre a mesma e se espalhasse livremente. Junto à costa mede só o espalhamento **observado**: σ² cresce quando o óleo se estende ao longo da costa e cai quando ele encalha, evapora ou sai da imagem | m²/s |
 | **u, v** do vento | componentes leste (u) e norte (v) do vento a 10 m | m/s |
 | **erro de previsão** | distância entre o centroide previsto pelo modelo de deriva e o observado | km |
+| **persistência** | previsão de referência: a mancha fica parada. Seu erro é o próprio deslocamento observado | km |
+| **encalhe** | no modelo de deriva, a partícula que chegaria à terra para na última posição na água | — |
+| **envelope** | polígono desenhado à mão em volta da região com óleo visível. Inclui a água entre os filamentos, por isso mede a **abrangência** da mancha (limite superior da área de óleo) | km² |
 
 ---
 
@@ -381,6 +388,11 @@ mínimo.
 | 20 | as duas órbitas cobrem áreas diferentes; a passagem das 08:40 não vê a costa síria | centroide "andando" por causa da cobertura | associação por cobertura e sobreposição; só compara a mesma mancha |
 | 21 | detecções espalhadas sob reflexo do sol | 26/08 com 2,3 km² sem mancha formada | mancha principal (agrupamento a 2 km) e mínimo de 1 km² |
 | 22 | média do vento igual ao valor instantâneo | conferência da interpolação | o pandas devolve o tempo em µs; conversão trocada por `timestamp()` |
+| 23 | área do envelope manual tratada como área de óleo (320 km² em 28/08, contra 11 km² da U-Net) | U-Net cruzada com o envelope: só 1,8–3,1% do envelope é óleo detectado | envelope tratado como **abrangência** (limite superior) e a U-Net como limite inferior |
+| 24 | envelope de 23/08 junto ao porto de Latakia, numa imagem anterior ao vazamento | passagem às 08:30 UTC × início do vazamento às 10:00 UTC (UNEP/MAP, REMPEC) | descartado (`usar = false` no GeoJSON, com o motivo) |
+| 25 | modelo de deriva levava o óleo para dentro do continente | no modelo livre, 100% das partículas terminavam em terra após 5 dias (seção 9.6) | variante com encalhe na costa; máscara de terra tirada das próprias imagens |
+| 26 | máscaras desenhadas salvas como PNG do tamanho da cena (21–26 MB por data, ~96 MB) | tamanho da PR #1 | envelopes em GeoJSON (28 KB) |
+| 27 | importar o pacote `oleo` carregava o PyTorch (minutos) mesmo sem usar o modelo | tempo de importação | `PipelineOleo` só é importado quando usado |
 
 **Principal lição:** com anotação esparsa, uma métrica calculada só nos pixels anotados pode ser ótima para um
 modelo ruim. Foi preciso medir os alarmes falsos de forma explícita e olhar as previsões. É o que o guia
@@ -410,13 +422,19 @@ No evento de Baniyas, o único par de datas com a mesma mancha observada (28/08 
 A mancha de mar aberto de 31/08 foi vista uma única vez. Sabemos quando ela chegou e quando saiu da região,
 mas não sua trajetória (seção 9).
 
+Os envelopes manuais (seção 9.6) contam outra parte da história. A região com óleo visível junto à costa se
+estende de 40 para 64 km entre 28/08 e 07/09, e σ² cresce (K_ap de 31 e 61 m²/s). Já a U-Net vê a área e o
+espalhamento caírem. As duas leituras discordam até no sinal do espalhamento, então K_ap não é uma medida
+robusta neste evento.
+
 **4. O deslocamento observado é compatível com o vento?**
 Depende de onde está o óleo:
 
 - **junto à costa**, sim: o centroide se moveu para 40°, com o vento soprando para 35°;
 - **em mar aberto**, não: o óleo foi ~80 km para o noroeste, a 79° do vento.
 
-O modelo só com vento errou mais do que a persistência. O transporte exige uma corrente de ~31 cm/s para o
+O modelo só com vento errou mais do que a persistência. Com a costa no modelo, o erro cai para perto da
+persistência, porque o óleo encalha, mas continua maior. O transporte exige uma corrente de ~31 cm/s para o
 oeste-noroeste. Como pede o guia, a compatibilidade com o vento é tratada como associação possível, não como
 causa.
 
@@ -448,7 +466,8 @@ coordenadas.
 | bandas | B2, B4, B11 (reamostrada de 20 para 10 m) e **SCL**, usada para excluir terra, nuvem e sombra de nuvem |
 | passagens | 18/08 (**controle, antes do vazamento**), 23/08, 26/08, 28/08, 31/08, 02/09, 05/09, 07/09 |
 | horário | 08:30 UTC (órbita que cobre a costa síria) ou 08:40 UTC (órbita a oeste, que não cobre a costa) |
-| vento | ERA5, 10 m, horário, grade de 0,25°, pela API histórica do Open-Meteo, interpolado no espaço e no tempo |
+| vento | ERA5, 10 m, horário, grade de 0,25°, pela API histórica do Open-Meteo (`models=era5`), interpolado no espaço e no tempo |
+| envelopes manuais | polígonos desenhados à mão pelo Paulo em 23/08, 28/08, 02/09 e 07/09 (`runs/baniyas/envelopes_manuais.geojson`) |
 
 **Leitura dos dados:** os GeoTIFF da AWS são *Cloud-Optimized*. Baixamos só os blocos da área de estudo, com
 requisições HTTP de intervalo, sem baixar o tile inteiro de 110 km. Cada data leva de 2 a 14 minutos (download +
@@ -474,10 +493,14 @@ percentis 25 e 75 detectaram menos.
    - ≥ 50% da mancha de t' está a menos de 10 km da de t (reencontro).
 
    Lacunas não são tratadas como trajetória conhecida.
-3. **Atributos e evolução:** centroide em lat/lon, Δc, rumo, velocidade aparente, ΔA e K = Δσ²/(4Δt).
+3. **Atributos e evolução:** centroide em lat/lon, Δc, rumo, velocidade aparente, ΔA e K_ap = Δσ²/(4Δt).
 4. **Vento:** média de u e v a 10 m entre as passagens, no centroide.
 5. **Deriva:** 200 partículas soltas na mancha, integradas a cada 30 min com velocidade = α · R(θ) · vento.
    Testamos α = 2–4% e θ = 0–15°, **sem corrente**. A referência é a **persistência** (a mancha fica parada).
+6. **Costa:** na variante com encalhe, a partícula que chegaria à terra para na última posição na água. A máscara
+   de terra sai das próprias imagens: é terra o que nunca foi água válida em nenhuma das 8 passagens (a 40 m).
+7. **Envelopes manuais:** cada polígono é cruzado com a água válida da passagem. Comparamos a sua área com a da
+   U-Net dentro dele e repetimos a evolução e a deriva com os centroides dos envelopes (seção 9.6).
 
 ### 9.5 Resultados
 
@@ -487,7 +510,7 @@ ruído de fundo do método na região.
 | data | hora (UTC) | área válida (km²) | óleo detectado (km²) | mancha principal (km²) | o que foi observado |
 |---|---|---|---|---|---|
 | 18/08 | 08:30 | 10.489 | 0,12 | 0,11 | controle: só ruído |
-| 23/08 | 08:30 | 11.449 | 0,03 | 0,02 | nada (o vazamento começou nesse dia) |
+| 23/08 | 08:30 | 11.449 | 0,03 | 0,02 | nada: a passagem foi antes do início do vazamento (10:00 UTC) |
 | 26/08 | 08:40 | 7.842 | 2,33 | 0,49 | detecções espalhadas sob reflexo do sol, sem mancha; a costa não é coberta |
 | **28/08** | 08:30 | 12.167 | 11,41 | **11,27** | óleo ao longo da costa síria (~59 km, orientação 152°, paralela à costa) e filamentos para oeste |
 | **31/08** | 08:40 | 7.564 | 60,94 | **47,83** | mancha em mar aberto a noroeste de Latakia (35,83°N; 35,16°E) |
@@ -515,12 +538,12 @@ só com vento.*
 
 **Óleo junto à costa (par associado 28/08 → 02/09)**
 
-| Δc | rumo | velocidade | área | σ | K | orientação |
+| Δc | rumo | velocidade | área | σ | K_ap | orientação |
 |---|---|---|---|---|---|---|
 | 7,1 km | 40° | 1,6 cm/s | 10,2 → 4,8 km² (−53%) | 15,7 → 5,5 km | −125 m²/s | 156° → 169° |
 
-O K negativo não é "anti-difusão". Ele indica **perda de óleo** do grupo: os filamentos foram para o mar aberto,
-e parte do óleo evaporou ou encalhou na costa.
+O K_ap negativo não é "anti-difusão". Ele indica **perda de óleo** do grupo: os filamentos foram para o mar
+aberto, e parte do óleo evaporou ou encalhou na costa.
 
 **Vento × deslocamento**
 
@@ -538,24 +561,114 @@ e parte do óleo evaporou ou encalhou na costa.
 | vento α = 3%, θ = 15° | 73,7 km | 0% |
 | vento α = 2%, θ = 0° | 69,2 km | 0% |
 | vento α = 4%, θ = 0° | 70,5 km | 0% |
+| vento α = 3%, θ = 0°, encalhando na costa | 69,1 km | 0% |
 
-Nenhuma variante foi melhor que a persistência. O vento empurra o óleo para a costa (NE), mas o óleo foi para o
+Nenhuma variante foi melhor que a persistência. Com a costa, o erro do vento cai de 72,6 para 69,1 km: o vento
+empurra as partículas contra a costa, elas encalham depois de ~10 km e a previsão fica perto da mancha parada. O vento empurra o óleo para a costa (NE), mas o óleo foi para o
 mar aberto (NO). Para levar o centroide de 28/08 ao de 31/08 falta uma velocidade de **~31 cm/s para 293°
 (oeste-noroeste)**, compatível com uma corrente superficial. A circulação do Mediterrâneo oriental tem uma
 corrente costeira para o norte ao longo do Levante e vórtices; um vórtice é visível na imagem de 05/09.
 
-### 9.6 Conclusões da etapa
+### 9.6 Envelopes manuais × detecção automática (contribuição do Paulo)
+
+Notebook: seção 9 de `serie_temporal_baniyas.ipynb`.
+
+O Paulo desenhou à mão, sobre o mosaico L2A das passagens das 08:30, o contorno da região com óleo visível: o
+**envelope**. São quatro passagens: 23/08, 28/08, 02/09 e 07/09. Os polígonos estão em
+`runs/baniyas/envelopes_manuais.geojson` (longitude/latitude, abre em qualquer SIG). Novos envelopes podem ser
+desenhados com `scripts/delimitar_manchas.py`.
+
+Esta seção incorpora a análise da PR #1 com seis correções:
+
+1. a área do envelope é tratada como **abrangência** (limite superior), e não como área de óleo;
+2. o envelope de 23/08 foi descartado;
+3. o espalhamento passou a se chamar **K aparente**;
+4. a deriva usa partículas, o vento ERA5 interpolado hora a hora e uma variante que encalha na costa, em vez de
+   um ponto com o vento médio;
+5. tudo roda sobre as mesmas 8 passagens e a mesma grade da detecção automática, sem baixar as imagens de novo;
+6. os polígonos ficam em GeoJSON (28 KB), em vez de máscaras PNG de ~96 MB.
+
+**Envelope × U-Net** (os dois cruzados com a água válida da passagem)
+
+| data | envelope (km²) | U-Net dentro do envelope (km²) | óleo detectado no envelope | U-Net na cena inteira (km²) |
+|---|---|---|---|---|
+| 23/08 | 25,7 | 0 | 0% | 0,03 (envelope descartado) |
+| 28/08 | 320,7 | 5,6 | 1,8% | 11,4 |
+| 02/09 | 182,5 | 5,7 | 3,1% | 7,7 |
+| 07/09 | 255,8 | 0 | 0% | 0,02 |
+
+- O envelope inclui a água limpa entre os filamentos e as bordas desenhadas com folga: é um **limite superior**.
+  A U-Net, com recall de 0,56, dá o **limite inferior**. A área real de óleo fica entre os dois.
+- Em 28/08, metade do óleo detectado pela U-Net fica **fora** do envelope: são os filamentos a oeste, que depois
+  seguiram para o mar aberto.
+- Em 07/09 a U-Net não marca nada, mas a REMPEC relata poluição moderada a leve na superfície entre Baniyas e
+  Latakia de 5 a 12/09. O envelope provavelmente marca óleo fino, que é justamente o que a U-Net perde.
+
+**Por que 23/08 ficou de fora**
+
+- A passagem foi às **08:30 UTC**. Segundo a UNEP/MAP e a REMPEC, o vazamento começou em 23/08 às **13:00 locais
+  (10:00 UTC)**, depois da imagem. Uma imagem Planet do mesmo dia também não mostrava a mancha.
+- O envelope fica junto ao **porto de Latakia**, a 44 km da cidade de Baniyas, e a U-Net não marca óleo nele.
+
+A feição escura existe, mas não pode ser óleo de Baniyas. O polígono continua no GeoJSON, com `usar = false` e o
+motivo registrado.
+
+![Porto de Latakia em 18/08, 23/08 e 28/08](../runs/baniyas/envelope_23ago.png)
+
+**Evolução do envelope**
+
+| par | Δc | rumo Δc | vento sopra para | ângulo Δc × vento | área | eixo maior L | K_ap | envelope de t visto em t+1 |
+|---|---|---|---|---|---|---|---|---|
+| 28/08 → 02/09 | 18,1 km | 145° | 31° | 114° | 321 → 182 km² | 40 → 51 km | 31 m²/s | 85% |
+| 02/09 → 07/09 | 7,7 km | 329° | 46° | 77° | 182 → 256 km² | 51 → 64 km | 61 m²/s | 100% |
+
+![Evolução dos envelopes](../runs/baniyas/envelopes_evolucao.png)
+
+- Entre 28/08 e 02/09, o centroide do **envelope** andou 18 km para SE, enquanto o da **U-Net** (par associado,
+  seção 9.5) andou 7 km para NE. Isso não é um conflito sobre o transporte. O envelope de 28/08 tinha um lóbulo
+  em mar aberto a oeste de Latakia (os filamentos que seguiram para o mar), e o de 02/09 cobre a costa mais ao
+  sul, até Baniyas. **O centroide de um envelope se move quando muda o trecho com óleo**, não só quando o óleo
+  anda.
+- O K_ap do envelope é positivo (31 e 61 m²/s) porque a faixa com óleo visível se alonga ao longo da costa. O da
+  U-Net é negativo (−125 m²/s), porque ela vê o óleo diminuir. O sinal depende do método, então K_ap descreve o
+  espalhamento observado e não é uma difusividade.
+
+**Deriva com os envelopes** (200 partículas em cada envelope, α = 3%, θ = 0°, sem corrente)
+
+| par | persistência | vento livre (atravessa a costa) | vento com encalhe | partículas em terra no modelo livre | partículas encalhadas |
+|---|---|---|---|---|---|
+| 28/08 → 02/09 | **18,1 km** | 43,7 km | 20,6 km | 100% | 100% |
+| 02/09 → 07/09 | **7,7 km** | 28,6 km | 8,6 km | 100% | 100% |
+
+![Trajetória dos centroides e deriva prevista](../runs/baniyas/envelopes_trajetoria.png)
+
+![Erro da previsão](../runs/baniyas/envelopes_erros.png)
+
+- Sem a costa (como no original da PR), o modelo põe todas as partículas dentro do continente e erra 2 a 4 vezes
+  mais que a persistência.
+- Com encalhe, todas as partículas param na costa e o erro cai para perto da persistência, mas não a supera. É a
+  mesma conclusão da seção 9.5: o vento sozinho não explica o deslocamento.
+
+**Fontes sobre o horário do vazamento:** UNEP/MAP, notícia de 01/09/2021 (https://www.unep.org/unepmap/node/22793);
+REMPEC, notícia de 10/09/2021 (https://rempec.org/en/news-media/rempec-news/incident-involving-a-fuel-leakage-into-the-mediterranean-sea-from-the-baniyas-thermal-station-syria-1);
+AP, via The National, 25/08/2021 (https://www.thenationalnews.com/mena/syria/2021/08/25/oil-spill-from-power-station-spreads-along-syrias-coast).
+
+### 9.7 Conclusões da etapa
 
 - O pipeline treinado no MADOS **funcionou num evento real** de outra fonte de dados, depois de um ajuste simples
   de domínio, com ruído de fundo de 0,001% da água.
-- **Perto da costa** o óleo acompanhou o vento. **Em mar aberto** o transporte foi dominado pela **corrente**, e
-  um modelo só com vento não supera a persistência.
+- **Perto da costa**, o óleo detectado pela U-Net andou devagar na direção do vento, e a faixa com óleo visível
+  (envelopes) se estendeu ao longo da costa, de 40 para 64 km. **Em mar aberto** o transporte foi dominado pela
+  **corrente**. Um modelo só com vento não supera a persistência, nem quando trata a costa.
+- Detecção automática e delimitação visual se complementam. Elas concordam sobre **onde** está o óleo e dão uma
+  faixa para a área: 5,6 a 321 km² em 28/08. Discordam sobre o espalhamento (sinal de K_ap), que por isso não é
+  conclusivo neste evento.
 - As três grandezas que o guia pede para distinguir ficaram separadas:
-  1. o deslocamento observado, medido pelo pipeline;
+  1. o deslocamento observado, medido pelo pipeline e pelos envelopes;
   2. o vento, do ERA5;
   3. a trajetória prevista, pelo modelo de deriva com hipóteses explícitas.
 
-### 9.7 Limites
+### 9.8 Limites
 
 - **Revisita:** só um par de datas pôde ser associado com segurança, porque são 5 dias entre passagens da mesma
   órbita e as duas órbitas cobrem áreas diferentes.
@@ -563,7 +676,11 @@ corrente costeira para o norte ao longo do Levante e vórtices; um vórtice é v
 - **Sem rótulo no evento:** o desempenho no L2A não pôde ser medido com rótulos; a validação foi visual e pelo
   controle de 18/08.
 - **Escala do vento:** o ERA5 (~28 km) é mais grosseiro que a mancha.
-- **Modelo simples:** o modelo de deriva não trata a linha de costa e não tem corrente.
+- **Modelo simples:** o modelo de deriva não tem corrente, e a costa só entra como encalhe definitivo (o óleo
+  não volta ao mar).
+- **Envelopes:** dependem de quem desenha e da folga do traço. Só há um desenhista, então não medimos a
+  concordância entre pessoas. O centroide do envelope muda quando muda o trecho com óleo, e não só quando o óleo
+  se move.
 
 ---
 
@@ -594,9 +711,12 @@ corrente costeira para o norte ao longo do Levante e vórtices; um vórtice é v
   - deslocamento aplicado em cada data, registrado em `dados/baniyas/processado/meta_<data>.json`.
 - **Experimentos em `runs/`:**
   - pesos, limiares, histórico por época e métricas de cada versão;
-  - tabelas e figuras do evento em `runs/baniyas/`.
+  - tabelas e figuras do evento em `runs/baniyas/`;
+  - envelopes manuais em `runs/baniyas/envelopes_manuais.geojson`, com autor, uso e motivo de cada descarte.
 
   Os pesos `.pt` e os dados não estão no Git por causa do tamanho e serão publicados num Release.
+- **Módulos da análise temporal** (`oleo/`): `vento.py` (ERA5 e deriva com encalhe), `deriva.py` (grandezas
+  entre passagens, máscara de terra, partículas), `envelopes.py` (GeoJSON ↔ máscara) e `graficos.py` (figuras).
 - **Ordem de execução:**
   1. `analise_exploratoria.ipynb` (download do MADOS)
   2. `dados_oleo.ipynb`
@@ -604,7 +724,10 @@ corrente costeira para o norte ao longo do Levante e vórtices; um vórtice é v
   4. `segmentacao_oleo.ipynb`
   5. `atributos_oleo.ipynb`
   6. `python scripts/processar_baniyas.py` (baixa as imagens da AWS e roda o pipeline, ~45 min)
-  7. `serie_temporal_baniyas.ipynb`
+  7. `serie_temporal_baniyas.ipynb` (~4 min)
+
+  Opcional: `python scripts/delimitar_manchas.py <data> --autor <nome>` desenha ou refaz um envelope sobre a
+  prévia de 40 m gerada no passo 6.
 
   A abordagem anterior está em `transformacao_dados.ipynb`, `treino_yolo.ipynb` e
   `scripts/separar_plumas.py`.

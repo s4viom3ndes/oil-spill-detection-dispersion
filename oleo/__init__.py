@@ -9,4 +9,12 @@ Uso típico:
 """
 from .atributos import atributos, manchas
 from .bandas import normalizar
-from .modelos import PipelineOleo, UNetResNet34
+
+
+def __getattr__(nome):
+    # os modelos só são importados quando usados: importar o torch leva minutos nesta máquina, e a análise
+    # temporal (atributos, vento, deriva, envelopes) não precisa dele
+    if nome in ("PipelineOleo", "UNetResNet34"):
+        from . import modelos
+        return getattr(modelos, nome)
+    raise AttributeError(f"module 'oleo' has no attribute {nome!r}")
