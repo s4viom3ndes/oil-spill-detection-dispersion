@@ -1,0 +1,16 @@
+# Versões usadas no desenvolvimento (Python 3.13, GPU com CUDA 12.4)
+torch==2.6.0
+torchvision==0.21.0
+ultralytics==8.4.220
+numpy
+pandas
+opencv-python
+pillow
+matplotlib
+requests
+jupyter
+nbformat
+
+# Etapa 3 (Sentinel-2 da AWS + vento ERA5). Sem GDAL/rasterio: o GeoTIFF é lido com tifffile por HTTP Range.
+pystac-client
+tifffile
